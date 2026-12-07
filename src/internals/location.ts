@@ -4,8 +4,9 @@ import type { NavigateOptions } from '../types/NavigateOptions.js';
  * 라우팅 위치의 원천.
  * - `history`: 주소의 경로(`/app/orders/1`)가 곧 라우트다. 서버가 모든 경로에 앱을 돌려줘야 새로고침·딥링크가 동작한다.
  * - `hash`: `#` 뒤(`/app/#/orders/1`)가 라우트다. 서버는 문서 하나만 서빙하면 된다(정적 호스팅).
+ * - `memory`: 주소와 기록이 라우터 안에만 있다 — 페이지의 주소 · 기록을 읽지도 쓰지도 않는다(화면 시험 · 다른 앱 안에 끼운 화면).
  */
-export type RouterMode = 'history' | 'hash';
+export type RouterMode = 'history' | 'hash' | 'memory';
 
 /** 라우터가 쓰는 히스토리 상태 — `u-link` 가 라우터 인스턴스 없이 basepath·모드를 읽는 통로다. */
 export interface RouterHistoryState {
@@ -24,6 +25,47 @@ export interface RouterHistoryState {
  * href 를 직접 쓰는 경로 — 새 탭 · 주소 복사 — 가 다른 화면을 연다. 이 알림을 받은 링크가 다시 맞춘다.
  */
 export const ROUTER_STATE_EVENT = 'u-router-state';
+
+/**
+ * 메모리 기록(`mode: 'memory'`) — 열려 있는 동안 이 모듈의 읽기 · 쓰기 · 건너기가 `window.history` 대신 이것을 쓴다. 그래서
+ * 라우터 인스턴스를 쥐지 않은 코드(`u-link` · `selection()` · `currentRoutePath()`)도 같은 주소를 본다.
+ */
+export interface MemoryHistory {
+  readonly entries: Array<{ state: unknown; url: string }>;
+  index: number;
+  /** 항목을 건넌 뒤 부른다 — 브라우저의 `popstate` 자리. */
+  readonly onTraverse: () => void;
+}
+
+let memory: MemoryHistory | undefined;
+
+/** 메모리 기록을 연다 — 먼저 열린 것이 있으면 새것이 대신한다(마지막에 만든 라우터의 주소가 지금 주소다). */
+export function openMemoryHistory(path: string, onTraverse: () => void): MemoryHistory {
+  memory = { entries: [{ state: null, url: new URL(path, window.location.origin).href }], index: 0, onTraverse };
+  return memory;
+}
+
+/** 메모리 기록을 닫는다 — 페이지의 주소로 돌아간다. `owned` 를 주면 지금 열린 것이 그것일 때만 닫는다. */
+export function closeMemoryHistory(owned?: MemoryHistory): void {
+  if (!owned || memory === owned) memory = undefined;
+}
+
+/**
+ * 기록을 `delta` 칸 건넌다. 메모리 기록도 브라우저처럼 호출한 뒤에(비동기로) 건너고, 그만큼의 항목이 없으면 아무것도 하지 않는다.
+ */
+export function traverseHistory(delta: number): void {
+  const history = memory;
+  if (!history) {
+    window.history.go(delta);
+    return;
+  }
+  queueMicrotask(() => {
+    const target = history.index + delta;
+    if (memory !== history || delta === 0 || !history.entries[target]) return;
+    history.index = target;
+    history.onTraverse();
+  });
+}
 
 let throttleWarned = false;
 
@@ -66,12 +108,14 @@ let listening = false;
  * (미룬 동안 읽으면 바로 앞 값 위에 다음 값을 쌓아야 한다 — 두 선택 채널이 서로의 쿼리를 지우지 않게).
  */
 export function historyState(): unknown {
+  if (memory) return memory.entries[memory.index].state;
   const entry = livePending();
   return entry ? entry.state : window.history.state;
 }
 
 /** 지금 항목의 주소(절대 href) — 미룬 교체가 있으면 그 주소. `window.location.href` 대신 이것을 읽는다. */
 export function locationHref(): string {
+  if (memory) return memory.entries[memory.index].url;
   return livePending()?.url ?? window.location.href;
 }
 
@@ -138,6 +182,13 @@ function listen(): void {
  * 거부하면 예외를 앱에 올리지 않고 대기 기록으로 남겨 잠시 뒤 다시 쓴다(화면 · 채널 값은 그대로 진행). 다른 오류는 그대로 던진다.
  */
 export function writeHistoryEntry(kind: 'replace' | 'push', state: unknown, url?: string): void {
+  if (memory) {
+    // 브라우저처럼 상태의 사본을 남긴다 — 복제할 수 없는 값(함수 등)은 여기서도 던진다.
+    const entry = { state: structuredClone(state), url: new URL(url ?? locationHref(), locationHref()).href };
+    if (kind === 'push') memory.index += 1;
+    memory.entries.splice(memory.index, kind === 'push' ? Infinity : 1, entry);
+    return;
+  }
   listen();
   refill();
   if (kind === 'push') {
@@ -177,6 +228,7 @@ function write(kind: 'replace' | 'push', state: unknown, url?: string): boolean 
 
 /** 현재 히스토리 상태가 선언한 모드(라우터가 아직 상태를 쓰지 않았으면 `history`). */
 export function stateMode(): RouterMode {
+  if (memory) return 'memory';
   return (historyState() as RouterHistoryState | null)?.mode === 'hash' ? 'hash' : 'history';
 }
 
@@ -186,7 +238,7 @@ export function stateMode(): RouterMode {
  */
 export function currentRouteUrl(mode: RouterMode): URL {
   const here = new URL(locationHref());
-  if (mode === 'history') return here;
+  if (mode !== 'hash') return here;
   const inner = here.hash.slice(1);
   return new URL(inner.startsWith('/') ? inner : '/', here.origin);
 }
@@ -203,12 +255,12 @@ export function currentRoutePath(): string {
 }
 
 /**
- * 라우터가 받는 href 를 «라우팅 URL 의 href» 로 정규화한다. history 모드는 그대로다.
+ * 라우터가 받는 href 를 «라우팅 URL 의 href» 로 정규화한다. hash 모드가 아니면 그대로다.
  * hash 모드에서는 `#/x` 와, 이 문서를 가리키며 `#/x` 를 단 절대 URL 을 `/x` 로 푼다 — 그 밖(경로 · 상대 경로 ·
  * 쿼리)은 이미 라우트 공간의 값이라 그대로 둔다.
  */
 export function toRouteHref(href: string, mode: RouterMode): string {
-  if (mode === 'history') return href;
+  if (mode !== 'hash') return href;
   if (href.startsWith('#')) return href.slice(1) || '/';
   if (/^https?:/i.test(href)) {
     const url = new URL(href);

@@ -1,5 +1,22 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **`mode: 'memory'`: the address and the history live inside the router.** For tests that open a screen at an address and
+  follow its links, and for a screen embedded in another page: the address bar, the history and the Back button of the page
+  are not touched. `initialPath` is the first address; `u-link`, `navigate()`, `selection()` and `currentRoutePath()` read
+  the same address. The README has a section on using it in tests.
+- **`router.back()` and `router.forward()`**, in every mode — like the browser's buttons, `leave` guards included.
+
+### Fixed
+
+- **A plain `<a>` follows the same click rules as `u-link`.** An Alt+click is left to the browser (it was routed), and
+  `target="_self"` is routed (it reloaded the document).
+- **`scrollRestoration` no longer fails where elements cannot scroll.** jsdom has no `scrollTo` or `scrollIntoView` on
+  elements, and every navigation was rejected there.
+
 ## [0.26.0] - 2026-11-18
 
 ### Added

@@ -64,8 +64,9 @@ export class ScrollMemory {
     const el = this.target();
     if (navigation.type === 'push') {
       const anchor = hash && hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
-      if (anchor) anchor.scrollIntoView();
-      else el.scrollTo(0, 0);
+      // 레이아웃이 없는 시험 환경(jsdom)의 요소에는 스크롤 메서드가 없다 — 굴릴 것도 없으니 건너뛴다.
+      if (anchor) anchor.scrollIntoView?.();
+      else el.scrollTo?.(0, 0);
       return;
     }
     if (navigation.type === 'replace') return;
@@ -87,7 +88,7 @@ export class ScrollMemory {
     const step = () => {
       const reachable = el.scrollHeight - el.clientHeight >= to.y && el.scrollWidth - el.clientWidth >= to.x;
       if (reachable || performance.now() >= deadline) {
-        el.scrollTo(to.x, to.y);
+        el.scrollTo?.(to.x, to.y);
         stop();
         return;
       }

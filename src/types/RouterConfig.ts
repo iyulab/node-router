@@ -23,9 +23,18 @@ export interface RouterConfig {
    * - `'history'`: 경로(`/app/orders/1`). 서버가 앱의 모든 경로에 같은 문서를 돌려줘야 새로고침·딥링크가 동작한다.
    * - `'hash'`: `#` 뒤(`/app/#/orders/1`). 서버는 문서 하나만 서빙하면 된다 — 정적 호스팅에서 서버 설정 없이 딥링크가
    *   동작한다. `basepath` 와 라우트 경로는 `#` 뒤에 적용된다. 라우트 안의 조각 식별자(`#section`)는 쓸 수 없다.
+   * - `'memory'`: 주소와 기록을 라우터 안에만 둔다 — 페이지의 주소 · 기록 · 뒤로 단추와 무관하다. 화면을 주소로 여는 시험과
+   *   다른 페이지 안에 끼운 화면을 위한 것이다. 시작 주소는 `initialPath`, 뒤로 · 앞으로는 `router.back()` · `router.forward()`.
+   *   한 페이지에 하나만 둔다 — `destroy()` 하면 페이지의 주소로 돌아간다.
    * @default 'history'
    */
-  mode?: 'history' | 'hash';
+  mode?: 'history' | 'hash' | 'memory';
+
+  /**
+   * `mode: 'memory'` 의 시작 주소(경로 + 쿼리 + 해시). 상대 경로는 `basepath` 에 붙는다. 다른 모드에서는 쓰지 않는다.
+   * @default basepath 의 루트
+   */
+  initialPath?: string;
 
   /**
    * 라우트 설정

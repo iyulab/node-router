@@ -3,8 +3,8 @@ import { UOutlet } from './components/UOutlet.js';
 import { getRandomID } from './internals/crypto-helpers.js';
 import { findOutlet, findOutletOrThrow, findAnchorFrom, waitOutlet } from './internals/element-helpers.js';
 import { getRoutes, setRoutes  } from './internals/route-helpers.js';
-import { absolutePath, isExternalUrl, parseUrl } from './internals/url-helpers.js';
-import { currentRouteUrl, historyState, toBrowserHref, toRouteHref, writeHistoryEntry, ROUTER_STATE_EVENT, ROUTER_NAVIGATE_EVENT, type RouterMode, type RouterNavigateRequest, type LeaveOutcome } from './internals/location.js';
+import { absolutePath, basepathRoot, isExternalUrl, parseUrl } from './internals/url-helpers.js';
+import { closeMemoryHistory, currentRouteUrl, historyState, locationHref, openMemoryHistory, toBrowserHref, toRouteHref, traverseHistory, writeHistoryEntry, ROUTER_STATE_EVENT, ROUTER_NAVIGATE_EVENT, type MemoryHistory, type RouterMode, type RouterNavigateRequest, type LeaveOutcome } from './internals/location.js';
 import { RouteTracker } from './internals/RouteTracker.js';
 import { ScrollMemory } from './internals/ScrollMemory.js';
 import { AccessDeniedError, ContentLoadError, ContentRenderError, NotFoundError, RouteError } from './types/RouteError.js';
@@ -78,6 +78,8 @@ export class Router {
   private readonly _leave?: RouterConfig['leave'];
   private readonly _tracker = new RouteTracker();
   private readonly _mode: RouterMode;
+  /** `mode: 'memory'` 의 주소와 기록. */
+  private _memory?: MemoryHistory;
 
   /** 현재 라우팅 요청 ID */
   private _requestID?: string;
@@ -113,7 +115,15 @@ export class Router {
     this._fallback = config.fallback;
     this._enter = config.enter;
     this._leave = config.leave;
-    this._mode = config.mode === 'hash' ? 'hash' : 'history';
+    this._mode = config.mode === 'hash' || config.mode === 'memory' ? config.mode : 'history';
+    if (this._mode === 'memory') {
+      const root = new URL(basepathRoot(this._basepath), window.location.origin);
+      const start = config.initialPath ? parseUrl(config.initialPath, this._basepath, root).path : root.pathname;
+      this._memory = openMemoryHistory(start, () => void this.handleTraverse());
+    } else {
+      // 치우지 않은 메모리 라우터가 있어도 이 라우터는 페이지의 주소를 읽는다.
+      closeMemoryHistory();
+    }
     // `u-link` 는 라우터 인스턴스 없이 히스토리 상태에서 basepath·모드를 읽는다 — 첫 라우팅 전에 그려지는 링크도
     // 모드에 맞는 주소를 내도록 지금 적어 둔다. 항목 순번은 이미 있으면 잇는다(새로 고침 · 다른 문서에서 돌아옴).
     const initial = recordState();
@@ -121,7 +131,7 @@ export class Router {
     writeHistoryEntry('replace', { ...initial, basepath: this._basepath, mode: this._mode, entryIndex: this._entryIndex });
     // 라우터보다 먼저 붙은 링크(셸을 먼저 그리는 앱)도 이 상태를 따르게 한다.
     window.dispatchEvent(new Event(ROUTER_STATE_EVENT));
-    window.addEventListener('popstate', this.handleWindowPopstate);
+    if (!this._memory) window.addEventListener('popstate', this.handleTraverse);
     window.addEventListener(ROUTER_NAVIGATE_EVENT, this.handleNavigateRequest);
     if (config.scrollRestoration) {
       const container = typeof config.scrollRestoration === 'object' ? config.scrollRestoration.container : undefined;
@@ -137,7 +147,7 @@ export class Router {
       // 시간만큼 지연된 뒤) 소비자는 빈 화면의 원인을 진단하기 어렵다. 명시적으로 표면화한다.
       waitOutlet(this._rootElement)
         .then(() => {
-          this.run(currentRouteUrl(this._mode).href, undefined, undefined, initialNavigationType());
+          this.run(currentRouteUrl(this._mode).href, undefined, undefined, this._memory ? 'push' : initialNavigationType());
         })
         .catch((error) => {
           console.error('[@iyulab/router] initialization failed:', error instanceof Error ? error.message : error);
@@ -147,13 +157,15 @@ export class Router {
 
   /** 객체를 정리하고 이벤트 리스너를 제거합니다. */
   public destroy() {
-    window.removeEventListener('popstate', this.handleWindowPopstate);
+    window.removeEventListener('popstate', this.handleTraverse);
     window.removeEventListener(ROUTER_NAVIGATE_EVENT, this.handleNavigateRequest);
     this._scroll?.destroy();
     this._scroll = undefined;
     this._rootElement?.removeEventListener('click', this.handleRootElementClick);
     this._requestID = undefined;
     this._context = undefined;
+    if (this._memory) closeMemoryHistory(this._memory);
+    this._memory = undefined;
   }
 
   /** 라우터의 기본 경로 반환 */
@@ -183,6 +195,16 @@ export class Router {
    */
   public async go(href: string, options?: NavigateOptions, routes?: RouteConfig[]) {
     return this.run(href, options, routes);
+  }
+
+  /** 기록의 앞 항목으로 — 브라우저의 뒤로 단추와 같다(`leave` 에 묻는다). 앞 항목이 없으면 아무것도 하지 않는다. */
+  public back(): void {
+    traverseHistory(-1);
+  }
+
+  /** 기록의 다음 항목으로 — 브라우저의 앞으로 단추와 같다. 다음 항목이 없으면 아무것도 하지 않는다. */
+  public forward(): void {
+    traverseHistory(1);
   }
 
   /**
@@ -421,8 +443,8 @@ export class Router {
     return guards;
   }
 
-  /** 브라우저 히스토리 이벤트가 발생시 라우팅 처리 */
-  private handleWindowPopstate = async (_: PopStateEvent) => {
+  /** 기록 항목을 건넌 뒤(브라우저의 `popstate` · 메모리 기록의 알림) 그 항목으로 라우팅 */
+  private handleTraverse = async () => {
     // 가드가 되돌린 이동 — 원래 항목으로 돌아왔을 뿐이라 라우팅하지 않는다.
     if (this._reverted) {
       const done = this._reverted;
@@ -455,14 +477,14 @@ export class Router {
       await new Promise<void>((resolve) => {
         const timer = setTimeout(() => { this._reverted = undefined; resolve(); }, REVERT_TIMEOUT);
         this._reverted = () => { clearTimeout(timer); resolve(); };
-        window.history.go(-delta);
+        traverseHistory(-delta);
       });
     }
     const allowed = typeof decision === 'boolean' ? decision : await decision;
     if (allowed) {
       if (delta === 0) return true;
       this._approvedTraverse = true;
-      window.history.go(delta);
+      traverseHistory(delta);
       return false;
     }
     if (delta === 0) {
@@ -486,7 +508,7 @@ export class Router {
   private handleRootElementClick = async (e: MouseEvent) => {
     try {
       if (e.defaultPrevented) return;
-      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 
       const anchor = findAnchorFrom(e);
       if (!anchor) return;
@@ -501,10 +523,11 @@ export class Router {
       // ⚠ULink 의 핸들러만 고치면 부족하다: 그쪽이 preventDefault 를 하지 않아도 이 전역
       //   위임이 뒤이어 받으므로, 등록된 라우트를 가리키는 경우 여기서 다시 가로채진다.
       if (anchor.getAttribute('data-navigate') === 'document') return;
-      if (anchor.target && anchor.target !== '') return;
+      if (anchor.target && anchor.target.toLowerCase() !== '_self') return;
 
       // hash 모드: `#/x` 를 단 이 문서의 앵커는 `#` 뒤가 라우트다 — 그 밖의 앵커는 종전처럼 경로로 본다.
-      const routeHref = toRouteHref(anchor.href, this._mode);
+      // memory 모드: 앵커의 `href` 프로퍼티는 페이지 주소로 풀린 값이라, 적힌 값을 라우터의 주소로 푼다.
+      const routeHref = this._memory ? new URL(href, locationHref()).href : toRouteHref(anchor.href, this._mode);
       const pathname = new URL(routeHref, window.location.origin).pathname;
       if (this._basepath !== '/' && !pathname.startsWith(this._basepath)) return;
       // 등록된 라우트에 매칭되지 않는 경로는 가로채지 않고 네이티브 내비게이션에 맡깁니다.

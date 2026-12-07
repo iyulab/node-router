@@ -60,6 +60,30 @@ const router = new Router({ root: document.body, mode: 'hash', routes });
 Routes, `basepath` and `router.go()` apply to the part after `#`, and `<u-link>` renders `#/…`
 hrefs. A fragment inside a route (`#section`) is not available in this mode.
 
+## Memory Mode and Tests
+
+`mode: 'memory'` keeps the address and the history inside the router: the address bar, the history and the Back button
+of the page are neither read nor written. Open a screen at an address, then follow links, queries and navigations as in
+the app:
+
+```typescript
+const root = document.createElement('div');
+root.append(document.createElement('u-outlet'));
+document.body.append(root);
+
+const router = new Router({ root, routes, mode: 'memory', initialLoad: false });
+await router.go('/orders?status=late');   // resolves once the screen is rendered
+
+router.back();                            // like the Back button — the screen follows a moment later
+currentRoutePath();                       // the address inside the router
+
+router.destroy();                         // after each test
+```
+
+Without `initialLoad: false` the router opens `initialPath` (default: the basepath root) by itself. `<u-link>`,
+`navigate()`, `selection()` and `currentRoutePath()` read the same address. Keep one router at a time on a page. jsdom and
+happy-dom work without stand-ins for scrolling.
+
 ## React + Vite
 
 The outlet renders React content by dynamically importing `react-dom/client` when a route
@@ -198,6 +222,12 @@ const routes = [
 
 - `<u-link>`: SPA-aware anchor element
 - `<u-outlet>`: render target for matched route output
+
+A plain `<a href="/orders">` inside `root` is routed too when its path matches a route (`useIntercept`, on by default).
+Use it when the link has to be part of your own markup — styled by the app's link styles, or found by a role query such
+as `getByRole('link')`; the anchor of `<u-link>` is in its shadow root. Both leave the click to the browser with a
+modifier key or another `target`; a plain `<a download>` is left to it too. `<u-link>` also resolves a relative `href` against `basepath`, and in
+hash mode writes the `#/…` address for you.
 
 ## Outlet Layout
 

@@ -25,12 +25,13 @@ const router = new Router({
 |---|---|---|
 | `root` | - | Mount element (required) |
 | `basepath` | `'/'` | URL base path |
-| `mode` | `'history'` | Where the route lives in the address: `'history'` = the path, `'hash'` = after `#` (see below) |
+| `mode` | `'history'` | Where the route lives in the address: `'history'` = the path, `'hash'` = after `#`, `'memory'` = inside the router only (see below) |
+| `initialPath` | basepath root | The first address in `mode: 'memory'` |
 | `routes` | `[]` | Route definitions |
 | `enter` | - | Global guard before navigation |
 | `leave` | - | Global guard before the current screen is replaced — after the route `leave` guards |
 | `fallback` | built-in error page | Error/404 handler |
-| `useIntercept` | `true` | Intercept `<a>` clicks for client routing |
+| `useIntercept` | `true` | Route clicks on plain `<a href>` inside `root` whose path matches a route — use one instead of `<u-link>` when app link styles or role queries (`getByRole('link')`) must reach the link |
 | `initialLoad` | `true` | Auto-navigate on initialization |
 | `scrollRestoration` | `false` | Per-entry scroll memory: Back/Forward/reload return to where you were, a new navigation starts at the top (`#hash` → that element). `{ container: () => el }` when an inner box scrolls, not the document |
 
@@ -52,6 +53,21 @@ router.go('/orders/7');   // address becomes …/#/orders/7 — the path is unto
   same screen. A plain `<a href="#/orders/7">` is routed too, and so are back/forward and editing the
   `#` part of the address.
 - A fragment inside a route (`#section`) is not available — the `#` is the route.
+
+## Memory mode — tests and embedded screens
+
+`mode: 'memory'` keeps the address and the history inside the router; the page's own are not touched.
+
+```ts
+const router = new Router({ root, routes, mode: 'memory', initialLoad: false });
+await router.go('/orders?status=late');   // resolves once the screen is rendered
+router.back();                            // asynchronous, like the Back button
+router.destroy();                         // after each test — one router at a time on a page
+```
+
+- `u-link`, `navigate()`, `selection()` and `currentRoutePath()` read the same in-memory address; `window.location` does not change.
+- `initialPath` is the address opened on its own when `initialLoad` is left on.
+- `router.back()` / `router.forward()` work in every mode.
 
 ## Navigation
 
