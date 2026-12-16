@@ -327,7 +327,7 @@ new Router({
 function Screen() {
   const current = useRoute();          // undefined until the first navigation finishes
   if (current?.error) return null;     // the outlet shows the fallback
-  return current?.route?.id === 'request' ? <Request id={current.params.id} /> : <Home />;
+  return current?.route?.id === 'request' ? <RequestPage id={current.params.id} /> : <HomePage />;
 }
 ```
 

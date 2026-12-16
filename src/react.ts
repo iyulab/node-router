@@ -37,7 +37,7 @@ export const UOutlet = createComponent({
  * ```tsx
  * const current = useRoute();
  * if (current?.error) return <Failed error={current.error} />;
- * return current?.route?.id === 'request' ? <Request id={current.params.id} /> : <Home />;
+ * return current?.route?.id === 'request' ? <RequestPage id={current.params.id} /> : <HomePage />;
  * ```
  */
 export function useRoute(): CurrentRoute | undefined {
