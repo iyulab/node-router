@@ -5,6 +5,7 @@ import { findOutlet, findOutletOrThrow, findAnchorFrom, waitOutlet } from './int
 import { getRoutes, setRoutes  } from './internals/route-helpers.js';
 import { absolutePath, basepathRoot, isExternalUrl, parseUrl } from './internals/url-helpers.js';
 import { closeMemoryHistory, currentRouteUrl, historyState, locationHref, openMemoryHistory, toBrowserHref, toRouteHref, traverseHistory, writeHistoryEntry, ROUTER_STATE_EVENT, ROUTER_NAVIGATE_EVENT, type MemoryHistory, type RouterMode, type RouterNavigateRequest, type LeaveOutcome } from './internals/location.js';
+import { clearCurrentRoute, setCurrentRoute } from './internals/current-route.js';
 import { RouteTracker } from './internals/RouteTracker.js';
 import { ScrollMemory } from './internals/ScrollMemory.js';
 import { AccessDeniedError, ContentLoadError, ContentRenderError, NotFoundError, RouteError } from './types/RouteError.js';
@@ -164,6 +165,7 @@ export class Router {
     this._rootElement?.removeEventListener('click', this.handleRootElementClick);
     this._requestID = undefined;
     this._context = undefined;
+    clearCurrentRoute(this);
     if (this._memory) closeMemoryHistory(this._memory);
     this._memory = undefined;
   }
@@ -351,14 +353,21 @@ export class Router {
         }
         title = route.title || title;
       }
+      // 마지막 라우트가 화면을 그리지 않으면(앱이 `useRoute()` 로 제 트리에서 고르는 라우트) 그 자리에 앞 화면 · 대체 화면을 남기지 않는다.
+      if (!lastRoute.render) await outlet.clear();
+      if (this._requestID !== requestID) return;
       completed = true;
+      setCurrentRoute(this, context, routes);
       // 라우트 완료 이벤트 발생
       window.dispatchEvent(new RouteDoneEvent(context));
     } catch (error) {
       const routeError = toRouteError(error);
 
       // 대체 화면은 라우트 사슬이 아니다 — 그 화면을 떠날 때는 글로벌 `leave` 만 묻는다.
-      if (this._requestID === requestID) this._activeRoutes = [];
+      if (this._requestID === requestID) {
+        this._activeRoutes = [];
+        setCurrentRoute(this, context, routes ?? [], routeError);
+      }
       window.dispatchEvent(new RouteErrorEvent(context, routeError));
       // 예상된 결과(4xx — 없는 경로 · 가드 거부 · 라우트가 고른 «레코드 없음»)는 fallback 이 정상 화면으로 그린다.
       // 오류로 로깅하면 콘솔 오류를 수집하는 모니터링이 권한 없는 이동마다 «장애» 를 받는다. 전부를 보려면

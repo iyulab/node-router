@@ -163,6 +163,14 @@ class UOutlet extends HTMLElement {
     }
   }
 
+  /** 그린 것을 거둔다 — 진행 중인 render 가 있으면 그것이 끝난 뒤에. */
+  public async clear() {
+    while (this.pending) await this.pending.catch(() => undefined);
+    this.routeId = undefined;
+    this.routeKey = undefined;
+    if (this.kind !== undefined) this.reset();
+  }
+
   private async mount(value: unknown, options?: RenderOption) {
     if (value === null) {
       throw new Error('[@iyulab/router] the route rendered null — return a Lit template, an element or a React element from render() (an empty html`` template draws an empty screen).');

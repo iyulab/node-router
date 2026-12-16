@@ -38,6 +38,10 @@ export function AppRoot() {
 }
 ```
 
+`useRoute()` (same entry) returns the last finished navigation — `RouteContext` + `route`, `routes`, `error` — and re-renders
+on the next one. Use it with routes that have **no `render`** to draw screens inside the app's own React tree: an element
+returned from `render()` lives in the outlet's own root, where the app's contexts do not reach and state ends with the route.
+
 ## Outlet Layout
 
 `<u-outlet>` has **no box of its own**: it is a mount point, and a route's screen lays out as

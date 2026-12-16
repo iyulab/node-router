@@ -1,5 +1,20 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **`useRoute()` in `@iyulab/router/react` — the current route inside your own React tree.** A React element a route returns
+  is drawn by the outlet in its own root, so the app's contexts do not reach it and its state ends with the route. Declare
+  the route without `render` and pick the screen from `useRoute()` instead: it gives the last finished navigation's
+  `RouteContext` (`path`, `params`, `query`, `metadata`), the matched `route` and `routes`, and the `error` of one that
+  failed, and re-renders when a navigation finishes. It works in every mode and needs no router instance.
+
+### Fixed
+
+- **A route without `render` no longer leaves the previous screen in the outlet.** Going to one kept what the last route or
+  the error fallback had drawn there. The outlet is now emptied.
+
 ## [0.27.0] - 2026-12-07
 
 ### Added

@@ -34,6 +34,7 @@ copy that loads throws «`<u-link>` is already defined by a different class … 
 | `<u-outlet>` | Renders the matched route output (a block box — see `references/components.md`) |
 | `<u-link>` | Client-side navigation anchor |
 | `UOutlet`, `ULink` | React wrappers (from `@iyulab/router/react`) |
+| `useRoute()` | React: the current route in the app's own tree (from `@iyulab/router/react`) |
 
 ## Router Setup
 

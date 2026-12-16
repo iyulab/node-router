@@ -309,6 +309,30 @@ React wrappers (they need `react` and `@lit/react`, both optional peers — `npm
 import { ULink, UOutlet } from '@iyulab/router/react';
 ```
 
+### Screens in your own React tree
+
+A React element returned from `render()` is drawn by the outlet in a React root of its own: providers above your app are
+not its ancestors, and it unmounts when the route changes. For a screen that reads your contexts, or must stay mounted
+while another route is shown, declare the route without `render` and choose the screen with `useRoute()`:
+
+```tsx
+import { Router } from '@iyulab/router';
+import { useRoute } from '@iyulab/router/react';
+
+new Router({
+  root: document.body, // holds a <u-outlet>, where the error fallback is drawn
+  routes: [{ id: 'home', index: true }, { id: 'request', path: '/requests/:id' }],
+});
+
+function Screen() {
+  const current = useRoute();          // undefined until the first navigation finishes
+  if (current?.error) return null;     // the outlet shows the fallback
+  return current?.route?.id === 'request' ? <Request id={current.params.id} /> : <Home />;
+}
+```
+
+It carries everything in `RouteContext` plus `route`, `routes` (parent to child) and `error`.
+
 ## Route Events
 
 The router dispatches events on `window`:
