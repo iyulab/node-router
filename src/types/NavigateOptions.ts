@@ -19,6 +19,15 @@ export interface NavigateOptions {
   replace?: boolean;
 
   /**
+   * 새 항목을 쌓되 보던 자리를 그대로 둡니다 — 같은 화면의 거름 · 정렬 · 탭을 주소에 적는 이동에 씁니다(화면이 바뀌는 것이 아니다).
+   * - `scrollRestoration` 을 켰을 때만 뜻이 있습니다(끄면 라우터가 스크롤을 건드리지 않는다). 주소의 해시보다 앞섭니다.
+   * - 뒤로 가면 앞 항목에서 보던 자리로 돌아가는 것은 같습니다.
+   * @default false
+   * @example router.go('?partner=acme', { keepScroll: true })
+   */
+  keepScroll?: boolean;
+
+  /**
    * pushState / replaceState 호출 시 함께 저장할 커스텀 상태 객체.
    * - `history.state`로 다시 읽을 수 있습니다 — 뒤로·앞으로 가기나 새로 고침으로 그 기록 항목에 돌아와도 남습니다.
    * - 같은 주소로 다시 이동하면 기존 상태 위에 얹힙니다. 다른 주소로의 교체(`replace` · 리다이렉트)는 잇지 않습니다.

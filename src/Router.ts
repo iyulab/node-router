@@ -399,7 +399,7 @@ export class Router {
       }
     } finally {
       // 화면(또는 대체 화면)이 선 뒤 — 이 이동이 아직 최신일 때만 위치를 정한다(리다이렉트·더 새 이동이 넘겨받았으면 그쪽이).
-      if (this._requestID === requestID) this._scroll?.arrive(context.navigation, context.hash);
+      if (this._requestID === requestID && !options?.keepScroll) this._scroll?.arrive(context.navigation, context.hash);
       if (completed && this._titleBeforeFallback !== undefined) {
         title ||= this._titleBeforeFallback;
         this._titleBeforeFallback = undefined;

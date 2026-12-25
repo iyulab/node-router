@@ -394,6 +394,13 @@ inner box scrolls rather than the document, name it:
 new Router({ root, routes, scrollRestoration: { container: () => shell.querySelector('main') } });
 ```
 
+A filter, a sort or a tab written to the address is a new entry but not a new screen. Say so, and the reader stays
+where they are:
+
+```typescript
+router.go('/report?partner=acme', { keepScroll: true });
+```
+
 ### Selection channels — several views following one selection
 
 A route says *which screen*; a selection says *what you are looking at inside it*. A named channel holds one current

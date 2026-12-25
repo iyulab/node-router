@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **`keepScroll` in `NavigateOptions` — a new history entry that leaves the reader where they are.** With `scrollRestoration`
+  every new entry started at the top, also when only a filter in the query changed on the same screen; `replace` kept the
+  position but lost the entry, so Back left the screen. `go('/report?partner=acme', { keepScroll: true })` keeps both.
+  Going back still returns to where the earlier entry was read.
+
 ## [0.28.0] - 2026-12-16
 
 ### Added

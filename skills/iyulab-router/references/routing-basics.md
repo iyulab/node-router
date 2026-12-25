@@ -90,6 +90,9 @@ navigate('/login', { replace: true });
 
 `<u-link>` uses the same request.
 
+With `scrollRestoration`, a new entry starts at the top. For a filter, sort or tab of the same screen that is only written
+to the address, keep the position: `navigate('/report?partner=acme', { keepScroll: true })`.
+
 ### How a screen was reached
 
 `context.navigation` says how the route was entered: `type` is `push` (a new entry), `replace`, `reload`, or

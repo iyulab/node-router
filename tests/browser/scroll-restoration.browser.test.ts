@@ -70,6 +70,19 @@ const mount = (scrollRestoration: boolean = true) => {
 };
 
 describe('router — scrollRestoration', () => {
+  it('`keepScroll` 이면 새 항목을 쌓고도 보던 자리 — 뒤로 가면 앞 항목에서 보던 자리', async () => {
+    const r = mount();
+    await r.go('/a');
+    box.scrollTop = 700;
+    await r.go('/a?q=late', { keepScroll: true });
+    await settle();
+    expect(box.scrollTop).toBe(700);
+    expect(r.context?.navigation.type).toBe('push');
+    box.scrollTop = 1200;
+    r.back();
+    await until(() => box.scrollTop === 700, '앞 항목의 자리');
+  });
+
   it('새 이동은 맨 위로', async () => {
     const r = mount();
     await r.go('/a');
