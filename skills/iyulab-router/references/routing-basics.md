@@ -53,6 +53,10 @@ router.go('/orders/7');   // address becomes …/#/orders/7 — the path is unto
   same screen. A plain `<a href="#/orders/7">` is routed too, and so are back/forward and editing the
   `#` part of the address.
 - A fragment inside a route (`#section`) is not available — the `#` is the route.
+- The query before `#` is the page's (`/app/?drawing=A#/`; a server sees it). Change it with
+  `router.go('/', { pageQuery: { drawing: 'A' } })` — `null` removes a key, others stay — and read `ctx.pageQuery`. Never
+  `history.pushState` it yourself: the router must know the entry for `leave` guards and Back. A selection kept there:
+  `selection('drawing', { query: 'drawing', page: true })`. In the other modes it is the route's query.
 
 ## Memory mode — tests and embedded screens
 
@@ -111,7 +115,7 @@ For the scroll position itself, turn on `scrollRestoration` — it waits for a l
 ## Selection channels
 
 Several views that follow one «current pick» (list · side panel · open tab) share a named channel:
-`selection<T>(name, { query?, parse?, format?, history? })` → `{ value, signal, set(v), subscribe(fn(value, signal)), follow(fn) }`.
+`selection<T>(name, { query?, page?, parse?, format?, history? })` → `{ value, signal, set(v), subscribe(fn(value, signal)), follow(fn) }`.
 Same name, same channel. `query` makes the address the source (deep link · Back); `history: 'push'` makes each pick an
 entry (default `'replace'`). The `signal` passed with each value aborts on the next pick — hand it to the fetch.
 `follow()` gives a view `pin()`/`unpin()`. Adapters: Lit `SelectionController(host, channel)` · React `useSelection(channel)`

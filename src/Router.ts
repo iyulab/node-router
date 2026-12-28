@@ -4,7 +4,7 @@ import { getRandomID } from './internals/crypto-helpers.js';
 import { findOutlet, findOutletOrThrow, findAnchorFrom, waitOutlet } from './internals/element-helpers.js';
 import { getRoutes, setRoutes  } from './internals/route-helpers.js';
 import { absolutePath, basepathRoot, isExternalUrl, parseUrl } from './internals/url-helpers.js';
-import { closeMemoryHistory, currentRouteUrl, historyState, locationHref, openMemoryHistory, toBrowserHref, toRouteHref, traverseHistory, writeHistoryEntry, ROUTER_STATE_EVENT, ROUTER_NAVIGATE_EVENT, type MemoryHistory, type RouterMode, type RouterNavigateRequest, type LeaveOutcome } from './internals/location.js';
+import { closeMemoryHistory, currentPageQuery, currentRouteUrl, historyState, locationHref, openMemoryHistory, patchQuery, toBrowserHref, toRouteHref, traverseHistory, writeHistoryEntry, ROUTER_STATE_EVENT, ROUTER_NAVIGATE_EVENT, type MemoryHistory, type RouterMode, type RouterNavigateRequest, type LeaveOutcome } from './internals/location.js';
 import { clearCurrentRoute, setCurrentRoute } from './internals/current-route.js';
 import { RouteTracker } from './internals/RouteTracker.js';
 import { ScrollMemory } from './internals/ScrollMemory.js';
@@ -58,10 +58,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** 화면을 바꾸는 이동인가 — 경로나 쿼리가 다르면. 해시만 다른 이동은 같은 화면 안이다. */
+/** 페이지 쿼리(hash 모드의 `#` 앞)가 같은가. */
+function samePage(a: RouteContext, b: RouteContext): boolean {
+  return a.pageQuery.toString() === b.pageQuery.toString();
+}
+
+/** 화면을 바꾸는 이동인가 — 경로나 쿼리(페이지 쿼리 포함)가 다르면. 해시만 다른 이동은 같은 화면 안이다. */
 function leavesScreen(from: RouteContext, to: RouteContext): boolean {
   const strip = (href: string) => href.split('#')[0];
-  return strip(from.href) !== strip(to.href);
+  return strip(from.href) !== strip(to.href) || !samePage(from, to);
 }
 
 /** 되돌린 뒤로·앞으로 가기의 `popstate` 를 이만큼 기다린다 — 오지 않으면(브라우저가 이동을 버렸으면) 그냥 묻는다. */
@@ -209,20 +214,36 @@ export class Router {
     traverseHistory(1);
   }
 
+  /** href 를 라우터의 주소로 푼 문맥 — `pageQuery` 를 주면 그 키를 얹는다. */
+  private contextOf(href: string, pageQuery?: Record<string, string | null>): RouteContext {
+    const parse = (target: string) => parseUrl(toRouteHref(target, this._mode), this._basepath, currentRouteUrl(this._mode));
+    const context = parse(href);
+    if (this._mode === 'hash') context.pageQuery = patchQuery(currentPageQuery(), pageQuery);
+    else if (pageQuery) {
+      const url = new URL(context.href);
+      url.search = patchQuery(url.searchParams, pageQuery).toString();
+      return parse(url.href);
+    }
+    return context;
+  }
+
   /**
    * 이동 본체. `type` 은 브라우저가 이미 옮긴 항목에 들어갈 때(뒤로·앞으로 가기 · 첫 로드) 호출자가 준다 — 없으면
    * 히스토리를 어떻게 쓰는가로 정한다(`replace` 면 교체, 아니면 새 항목).
    */
   private async run(href: string, options?: NavigateOptions, routes?: RouteConfig[], type?: RouteNavigationType) {
     const current = currentRouteUrl(this._mode);
-    const context = parseUrl(toRouteHref(href, this._mode), this._basepath, current);
+    const context = this.contextOf(href, options?.pageQuery);
+    /** 지금 항목의 주소로 가는 이동인가 — 새 항목을 쌓지 않는다. */
+    const sameAddress = context.href === current.href
+      && (this._mode !== 'hash' || context.pageQuery.toString() === currentPageQuery().toString());
 
     // 화면을 떠나는 이동이면 기록을 쓰기 전에 묻는다 — 취소면 화면도 주소도 그대로다. 뒤로·앞으로 가기(`type`)는
     // 브라우저가 이미 항목을 옮겼으므로 `popstate` 처리기가 따로 묻는다.
     // 가드가 바로 답하면 기다리지 않는다 — 기록은 종전처럼 호출한 그 틱에 쓰인다(클릭 직후 주소를 읽는 코드).
     // 이 이동의 요청 ID 는 판정 뒤에 잡는다 — 막힌 이동이 진행 중인 앞 이동을 «더 새 이동» 으로 끊지 않게.
     if (type === undefined && !options?.isRedirect) {
-      const leaveType = options?.replace || context.href === current.href ? 'replace' : 'push';
+      const leaveType = options?.replace || sameAddress ? 'replace' : 'push';
       const decision = this.leaveDecision(context, leaveType);
       this._leaveOutcome = decision === true ? 'allowed' : decision === false ? 'blocked' : 'pending';
       if (decision === false) return;
@@ -242,12 +263,12 @@ export class Router {
     if (options?.isRedirect && this._tracker.visit(context.href)) return;
 
     // 히스토리 업데이트: isRedirect/replace면 replaceState (뒤로가기에서 경유지 제거)
-    const useReplace = options?.isRedirect || options?.replace || context.href === current.href;
+    const useReplace = options?.isRedirect || options?.replace || sameAddress;
     // 같은 기록 항목에 들어가는 이동(뒤로·앞으로 가기 · 첫 로드와 새로 고침 · 같은 주소로의 이동)은 그 항목이 이미
     // 가진 상태 위에 라우터 필드만 갱신한다 — 종전에는 `{ basepath, mode }` 로 덮어써, `go(href, { state })` 로 실은
     // 상태가 Back 으로 돌아오는 순간 지워졌다(`NavigateOptions.state` 의 «다시 읽을 수 있다» 가 첫 방문에만 참이었다).
     // 다른 주소로의 교체(리다이렉트 · `replace`)는 새 위치라 옛 상태를 잇지 않는다.
-    const sameEntry = !options?.isRedirect && context.href === current.href;
+    const sameEntry = !options?.isRedirect && sameAddress;
     const previous = recordState();
     const entryState = sameEntry ? previous : {};
     // 이동 종류와 항목 키. 키는 기록 «칸» 의 정체다 — 새 항목이면 새 키, 교체·돌아옴이면 그 칸의 키(없던 칸이면 새로).
@@ -265,7 +286,7 @@ export class Router {
     this._entryIndex = entryIndex;
     // 라우터 필드가 마지막 — 앱 상태가 같은 이름을 써도 모드·항목 키를 덮지 못한다.
     const historyState = { ...entryState, ...options?.state, basepath: context.basepath, mode: this._mode, entryKey, entryIndex };
-    const browserHref = toBrowserHref(context.path, context.href, this._mode);
+    const browserHref = toBrowserHref(context.path, context.href, this._mode, options?.pageQuery && context.pageQuery);
     if (useReplace || navigationType === 'traverse' || navigationType === 'reload') {
       writeHistoryEntry('replace', historyState, browserHref);
     } else {
@@ -476,7 +497,7 @@ export class Router {
   private async confirmTraverse(href: string): Promise<boolean> {
     const from = this._context;
     if (!from) return true;
-    const to = parseUrl(toRouteHref(href, this._mode), this._basepath, currentRouteUrl(this._mode));
+    const to = this.contextOf(href);
     // 가드가 바로 통과시키면 되돌리지 않는다 — 대부분의 뒤로 가기(저장 안 한 변경이 없는 화면)는 종전 그대로다.
     const decision = this.leaveDecision(to, 'traverse');
     if (decision === true) return true;
@@ -498,7 +519,7 @@ export class Router {
     }
     if (delta === 0) {
       const back = { basepath: from.basepath, mode: this._mode, entryKey: from.navigation.entryKey, entryIndex: this._entryIndex };
-      writeHistoryEntry('push', back, toBrowserHref(from.path, from.href, this._mode));
+      writeHistoryEntry('push', back, toBrowserHref(from.path, from.href, this._mode, from.pageQuery));
     }
     return false;
   }

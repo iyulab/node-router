@@ -28,6 +28,16 @@ export interface NavigateOptions {
   keepScroll?: boolean;
 
   /**
+   * 페이지 쿼리에서 바꿀 키 — `mode: 'hash'` 에서 `#` «앞» 의 쿼리(`/app/?drawing=A#/`)입니다. 값은 그 키에 쓰고 `null` 은 지우며,
+   * 적지 않은 키는 그대로 둡니다. 경로와 함께 한 번의 이동(기록 항목 하나)으로 바뀝니다.
+   * - 서버를 거치는 주소(로그인에서 돌아올 주소)에는 `#` 뒤가 실리지 않으므로, 그런 상태는 여기에 둡니다.
+   * - 다른 모드에서는 페이지 쿼리가 곧 라우트 쿼리라 `href` 의 쿼리에 얹힙니다 — 같은 코드가 어느 모드에서나 통합니다.
+   * - 지금 값은 `RouteContext.pageQuery` 로 읽습니다.
+   * @example navigate('/', { pageQuery: { drawing: 'A-101' } })
+   */
+  pageQuery?: Record<string, string | null>;
+
+  /**
    * pushState / replaceState 호출 시 함께 저장할 커스텀 상태 객체.
    * - `history.state`로 다시 읽을 수 있습니다 — 뒤로·앞으로 가기나 새로 고침으로 그 기록 항목에 돌아와도 남습니다.
    * - 같은 주소로 다시 이동하면 기존 상태 위에 얹힙니다. 다른 주소로의 교체(`replace` · 리다이렉트)는 잇지 않습니다.

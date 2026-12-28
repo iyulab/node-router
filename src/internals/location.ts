@@ -272,11 +272,29 @@ export function toRouteHref(href: string, mode: RouterMode): string {
   return href;
 }
 
-/** 라우트 경로(경로 + 쿼리 + 해시)를 주소창에 쓸 값으로. */
-export function toBrowserHref(routePath: string, routeHref: string, mode: RouterMode): string {
+/**
+ * 라우트 경로(경로 + 쿼리 + 해시)를 주소창에 쓸 값으로. `pageQuery` 는 hash 모드에서 `#` 앞에 쓸 쿼리다 — 없으면 지금 것을 잇는다.
+ */
+export function toBrowserHref(routePath: string, routeHref: string, mode: RouterMode, pageQuery?: URLSearchParams): string {
   if (mode !== 'hash') return routeHref;
   const current = new URL(locationHref());
+  if (pageQuery) current.search = pageQuery.toString();
   return current.pathname + current.search + '#' + routePath;
+}
+
+/** 쿼리에 바꿀 키를 얹은 사본 — `null` 은 지우고, 적지 않은 키는 그대로 둔다. */
+export function patchQuery(query: URLSearchParams, changes: Record<string, string | null> = {}): URLSearchParams {
+  const patched = new URLSearchParams(query);
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === null) patched.delete(key);
+    else patched.set(key, value);
+  }
+  return patched;
+}
+
+/** 지금 주소의 페이지 쿼리 — hash 모드면 `#` 앞, 아니면 라우트 쿼리와 같다. */
+export function currentPageQuery(): URLSearchParams {
+  return new URL(locationHref()).searchParams;
 }
 
 /** 라우터 인스턴스 없이 낸 이동 요청 — `window` 에 쏜다. 라우터가 받아 `go()` 한다(`navigate`). */
@@ -324,7 +342,13 @@ export function requestNavigation(href: string, options?: NavigateOptions): bool
 export function navigate(href: string, options?: NavigateOptions): void {
   if (requestNavigation(href, options)) return;
   const mode = stateMode();
-  const target = toBrowserHref(href, href, mode);
+  let routeHref = href;
+  if (options?.pageQuery && mode !== 'hash') {
+    const url = new URL(href, locationHref());
+    url.search = patchQuery(url.searchParams, options.pageQuery).toString();
+    routeHref = url.href;
+  }
+  const target = toBrowserHref(href, routeHref, mode, options?.pageQuery && patchQuery(currentPageQuery(), options.pageQuery));
   if (options?.replace) window.location.replace(target);
   else window.location.assign(target);
 }

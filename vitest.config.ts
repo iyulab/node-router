@@ -19,6 +19,7 @@ const WEBKIT_AXIS = [
   'tests/browser/navigation-type.browser.test.ts',
   'tests/browser/history-*.browser.test.ts',
   'tests/browser/leave-guard.browser.test.ts',
+  'tests/browser/page-query.browser.test.ts',
   'tests/browser/scroll-restoration.browser.test.ts',
 ];
 

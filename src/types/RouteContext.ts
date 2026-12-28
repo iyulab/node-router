@@ -64,6 +64,12 @@ export interface RouteContext {
   query: URLSearchParams;
 
   /**
+   * 페이지 쿼리 — `mode: 'hash'` 에서 `#` 앞의 쿼리입니다(`/app/?drawing=A#/` 의 `drawing`). 다른 모드에서는 `query` 와 같습니다.
+   * - 바꾸려면 `NavigateOptions.pageQuery` 를 줍니다.
+   */
+  pageQuery: URLSearchParams;
+
+  /**
    * 라우터 URL 해시
    * - URL의 해시값입니다. 해시값은 하나만 사용할 수 있습니다.
    * - #profile#user 두개 이상의 해시값은 하나로 취급합니다.

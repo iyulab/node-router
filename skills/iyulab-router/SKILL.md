@@ -86,6 +86,7 @@ ctx.params     // URLPattern captured params
 ctx.pathname   // path without query/hash
 ctx.path       // full path including query + hash
 ctx.query      // URLSearchParams
+ctx.pageQuery  // hash mode: the query before `#`; otherwise the same as `query`
 ctx.metadata   // merged metadata from matched route chain
 ctx.progress   // (value: number) => void — report 0–100 loading progress
 ```

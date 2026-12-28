@@ -4,10 +4,21 @@
 
 ### Added
 
+- **`pageQuery` in `NavigateOptions` — change the query before `#` in hash mode.** `go('/', { pageQuery: { drawing: 'A' } })`
+  writes `/app/?drawing=A#/` as an entry the router knows; `null` removes a key. Until now an app had to call
+  `history.pushState` itself, and a `leave` guard could not tell how many entries Back had crossed. Read it from
+  `RouteContext.pageQuery`; `selection(name, { query, page: true })` keeps a selection there. In the other modes it is the
+  route's own query.
 - **`keepScroll` in `NavigateOptions` — a new history entry that leaves the reader where they are.** With `scrollRestoration`
   every new entry started at the top, also when only a filter in the query changed on the same screen; `replace` kept the
   position but lost the entry, so Back left the screen. `go('/report?partner=acme', { keepScroll: true })` keeps both.
   Going back still returns to where the earlier entry was read.
+
+### Changed
+
+- **In hash mode a `leave` guard is asked when the query before `#` changes** through the router or by Back and Forward, as it
+  is for the query of the route. `RouteContext` has a new required field, `pageQuery`; code that builds one by hand (a test)
+  has to give it.
 
 ## [0.28.0] - 2026-12-16
 

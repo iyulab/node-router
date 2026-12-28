@@ -1,5 +1,5 @@
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
-import { currentRouteUrl, historyState, requestRoutedNavigation, stateMode, toBrowserHref, writeHistoryEntry, ROUTER_STATE_EVENT, type NavigationRequestOutcome } from './internals/location.js';
+import { currentPageQuery, currentRoutePath, currentRouteUrl, historyState, patchQuery, requestRoutedNavigation, stateMode, toBrowserHref, writeHistoryEntry, ROUTER_STATE_EVENT, type NavigationRequestOutcome } from './internals/location.js';
 
 /**
  * 선택 채널의 선택 사항.
@@ -10,6 +10,11 @@ export interface SelectionOptions<T> {
    * Back 으로 돌아온 항목의 값이 채널에 들어온다. 주지 않으면 이 문서 안의 값일 뿐이다.
    */
   query?: string;
+  /**
+   * `query` 를 페이지 쿼리에 둔다 — `mode: 'hash'` 에서 `#` 앞(`/app/?drawing=A#/`). 서버를 거치는 주소(로그인에서 돌아올 주소)에
+   * 남아야 하는 선택에 쓴다. 다른 모드에서는 라우트 쿼리와 같은 자리다.
+   */
+  page?: boolean;
   /** 쿼리 글자 → 값. 기본은 글자 그대로. `undefined` 를 돌려주면 «선택 없음». */
   parse?: (raw: string) => T | undefined;
   /** 값 → 쿼리 글자. 기본 `String(value)`. */
@@ -158,7 +163,8 @@ class Channel<T> implements SelectionChannel<T> {
   }
 
   private fromAddress(): T | undefined {
-    const raw = currentRouteUrl(stateMode()).searchParams.get(this.options.query!);
+    const query = this.options.page ? currentPageQuery() : currentRouteUrl(stateMode()).searchParams;
+    const raw = query.get(this.options.query!);
     if (raw === null) return undefined;
     return this.options.parse ? this.options.parse(raw) : (raw as unknown as T);
   }
@@ -178,15 +184,25 @@ class Channel<T> implements SelectionChannel<T> {
   private addressOf(value: T | undefined): { routePath: string; href: string } {
     const mode = stateMode();
     const url = currentRouteUrl(mode);
+    if (this.options.page && mode === 'hash') {
+      const routePath = currentRoutePath();
+      return { routePath, href: toBrowserHref(routePath, url.href, mode, patchQuery(currentPageQuery(), this.pageChange(value))) };
+    }
     if (value === undefined) url.searchParams.delete(this.options.query!);
     else url.searchParams.set(this.options.query!, this.format(value));
     const routePath = url.pathname + url.search + url.hash;
     return { routePath, href: toBrowserHref(routePath, url.href, mode) };
   }
 
+  /** 페이지 쿼리에서 이 채널의 키만 바꾸는 값. */
+  private pageChange(value: T | undefined): Record<string, string | null> {
+    return { [this.options.query!]: value === undefined ? null : this.format(value) };
+  }
+
   /** 떠 있는 라우터에 주소 변경을 맡긴다(같은 화면이면 `RouteConfig.key` 로 재마운트를 피한다). */
   private toAddress(value: T | undefined): NavigationRequestOutcome {
-    return requestRoutedNavigation(this.addressOf(value).routePath, { replace: this.options.history !== 'push' });
+    const pageQuery = this.options.page ? this.pageChange(value) : undefined;
+    return requestRoutedNavigation(this.addressOf(value).routePath, { replace: this.options.history !== 'push', pageQuery });
   }
 
   /** 라우터가 없을 때 — 문서를 떠나지 않고 기록만 고친다. */

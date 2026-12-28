@@ -64,13 +64,16 @@ export function parseUrl(url: string, basepath: string, current: URL = new URL(l
     urlObj = new URL(joined === absolutePath(basepath) ? basepathRoot(basepath) : joined, current.origin);
   }
   
+  const query = new URLSearchParams(urlObj.search);
   return {
     href: urlObj.href,
     origin: urlObj.origin,
     basepath: basepath,
     path: urlObj.href.replace(urlObj.origin, ''),
     pathname: urlObj.pathname,
-    query: new URLSearchParams(urlObj.search),
+    query,
+    // hash 모드에서는 라우터가 `#` 앞의 쿼리로 바꾼다(`Router.contextOf`).
+    pageQuery: query,
     hash: urlObj.hash,
     params: {},
     progress: () => {},

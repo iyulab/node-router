@@ -60,6 +60,19 @@ const router = new Router({ root: document.body, mode: 'hash', routes });
 Routes, `basepath` and `router.go()` apply to the part after `#`, and `<u-link>` renders `#/…`
 hrefs. A fragment inside a route (`#section`) is not available in this mode.
 
+The query **before** `#` belongs to the page. A server sees it — an address to come back to after signing in carries it, and
+does not carry what is after `#`. Change it with `pageQuery`: a value is written, `null` removes the key, other keys stay.
+
+```typescript
+router.go('/', { pageQuery: { drawing: 'A-101' } });   // /app/?drawing=A-101#/ — a new entry, Back returns
+router.context?.pageQuery.get('drawing');              // 'A-101'
+selection<string>('drawing', { query: 'drawing', page: true, history: 'push' });
+```
+
+Do not call `history.pushState` for it: the router does not know such an entry, and a `leave` guard then cannot tell how far
+Back went. A route is drawn again when only the page query changes, in place — its `key` is the route's own address unless
+you give one. In the other modes the page query is the route's query, so the same code works in each.
+
 ## Memory Mode and Tests
 
 `mode: 'memory'` keeps the address and the history inside the router: the address bar, the history and the Back button
